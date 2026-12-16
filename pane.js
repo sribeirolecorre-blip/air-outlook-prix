@@ -59,25 +59,32 @@
       else window.open(url, '_blank', 'noopener');
     } catch (e) { window.open(url, '_blank', 'noopener'); }
   }
-  function run(auto) {
+  // bouton secondaire : ouvrir AIR Docs dans le navigateur (si l'app AIR Docs n'est pas ouverte)
+  var web = document.createElement('button');
+  web.textContent = 'Ouvrir AIR Docs dans le navigateur';
+  web.style.cssText = 'background:#fff;color:#4c7d1c;border:1px solid #cfe5b3;padding:10px 14px;font-weight:600';
+  go.parentNode.insertBefore(web, hint.nextSibling);
+  function run(openBrowser) {
     if (!info || go.disabled) return;
-    go.disabled = true; hint.className = ''; hint.textContent = 'Préparation…';
+    go.disabled = true; hint.className = ''; hint.textContent = 'Envoi à AIR Docs…';
     lastErr = '';
     tag(function (err) {
       go.disabled = false; detail();
       if (err === 'perm' || err === 'timeout') { hint.className = 'warn'; hint.innerHTML = '<b>Le complément doit être réinstallé</b> avec le nouveau fichier manifest.xml (il a besoin du droit de marquer le mail). Outlook › Applications › Gérer › retirez « A.I.R Price Checker », puis ajoutez le nouveau fichier.'; return; }
       if (err === 'master') { hint.className = 'warn'; hint.textContent = 'Outlook refuse de marquer ce mail avec la catégorie « AIR Prix ». Envoyez une capture de ce panneau à Claude.'; return; }
       if (err === 'old') { hint.className = 'warn'; hint.textContent = 'Cette version d’Outlook est trop ancienne pour ce bouton. Utilisez Outlook sur le web ou le nouvel Outlook.'; return; }
-      openAir();
-      go.textContent = 'Rouvrir AIR Docs';
+      if (openBrowser) openAir();
+      go.textContent = '✓ Envoyé à AIR Docs';
       hint.className = 'step';
-      hint.innerHTML = '<b>AIR Docs s’ouvre sur ce mail.</b> Le Price Checker démarre tout seul.' + (auto ? ' Si rien ne s’ouvre, cliquez sur le bouton.' : '');
+      hint.innerHTML = '<b>Passez sur AIR Docs</b> (votre app ou votre onglet) : le Price Checker de ce mail s’ouvre tout seul, en quelques secondes.';
     });
   }
+  function fresh() { go.textContent = 'Envoyer à AIR Docs'; hint.className = ''; hint.textContent = 'Le mail est envoyé au Price Checker d’AIR Docs.'; }
   go.addEventListener('click', function () { run(false); });
+  web.addEventListener('click', function () { run(true); });
   Office.onReady(function () {
-    readItem();
-    run(true); // un seul clic dans Outlook : le panneau s'ouvre et lance aussitôt la vérification
-    try { Office.context.mailbox.addHandlerAsync(Office.EventType.ItemChanged, function () { readItem(); go.textContent = 'Ouvrir dans AIR Docs'; hint.className = ''; hint.textContent = 'Cliquez pour vérifier le prix de ce mail.'; }); } catch (e) { }
+    readItem(); fresh();
+    run(false); // un seul clic dans Outlook : le mail est aussitôt envoyé à AIR Docs
+    try { Office.context.mailbox.addHandlerAsync(Office.EventType.ItemChanged, function () { readItem(); fresh(); }); } catch (e) { }
   });
 })();
