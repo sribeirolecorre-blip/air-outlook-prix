@@ -65,17 +65,26 @@
     return 'https://claude.ai/artifact/' + encodeURIComponent(artifact) + '?' + p.toString();
   }
   // Marque le mail avec la catégorie « AIR Prix » (créée dans la liste des catégories si besoin)
-  function tag(done) {
-    var it = Office.context.mailbox.item;
-    if (!it || !it.categories || !it.categories.addAsync) return done('old');
-    it.categories.addAsync([TAG], function (r) {
-      if (r.status === Office.AsyncResultStatus.Succeeded) return done(null);
-      var mc = Office.context.mailbox.masterCategories;
-      if (!mc || !mc.addAsync) return done('master');
-      mc.addAsync([{ displayName: TAG, color: Office.MailboxEnums.CategoryColor.Preset1 }], function () {
-        it.categories.addAsync([TAG], function (r2) { done(r2.status === Office.AsyncResultStatus.Succeeded ? null : 'master'); });
+  function tag(cb) {
+    var over = false;
+    function done(e) { if (over) return; over = true; clearTimeout(timer); cb(e); }
+    var timer = setTimeout(function () { done('timeout'); }, 8000);
+    try {
+      var it = Office.context.mailbox.item;
+      if (!it || !it.categories || !it.categories.addAsync) return done('old');
+      it.categories.addAsync([TAG], function (r) {
+        if (r.status === Office.AsyncResultStatus.Succeeded) return done(null);
+        var code = r.error && (r.error.code || r.error.name);
+        if (/permission|access/i.test(String(code) + ' ' + (r.error && r.error.message))) return done('perm');
+        var mc = Office.context.mailbox.masterCategories;
+        if (!mc || !mc.addAsync) return done('master');
+        try {
+          mc.addAsync([{ displayName: TAG, color: Office.MailboxEnums.CategoryColor.Preset1 }], function () {
+            try { it.categories.addAsync([TAG], function (r2) { done(r2.status === Office.AsyncResultStatus.Succeeded ? null : 'master'); }); } catch (e) { done('master'); }
+          });
+        } catch (e) { done('master'); }
       });
-    });
+    } catch (e) { done(/permission|access/i.test(String(e && (e.message || e.name))) ? 'perm' : 'perm'); }
   }
   function openAir() {
     var url = link();
@@ -89,6 +98,7 @@
     go.disabled = true; hint.className = ''; hint.textContent = 'Préparation…';
     tag(function (err) {
       go.disabled = false;
+      if (err === 'perm' || err === 'timeout') { hint.className = 'warn'; hint.innerHTML = '<b>Le complément doit être réinstallé</b> avec le nouveau fichier manifest.xml (il a besoin du droit de marquer le mail). Outlook › Applications › Gérer › retirez « A.I.R Price Checker », puis ajoutez le nouveau fichier.'; return; }
       if (err === 'master') { hint.className = 'warn'; hint.textContent = 'Créez une fois la catégorie « AIR Prix » dans Outlook (Catégoriser › Nouvelle catégorie), puis recliquez.'; return; }
       if (err === 'old') { hint.className = 'warn'; hint.textContent = 'Cette version d’Outlook est trop ancienne pour ce bouton. Utilisez Outlook sur le web ou le nouvel Outlook.'; return; }
       openAir();
