@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vérifier le prix</title>
+<!-- Page du complément Outlook A.I.R : elle ne contient aucune donnée.
+     Elle lit l'objet, l'expéditeur et la date du mail ouvert, puis ouvre AIR Docs (claude.ai) sur ce mail.
+     L'adresse d'AIR Docs n'est pas écrite ici : elle vient du manifeste installé dans Outlook (paramètre ?a=). -->
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<style>
+  :root { --ink: #1f2628; --muted: #5b686c; --green: #6eaa2d; --green-ink: #4c7d1c; --line: #e3e8e9; --bg: #f6f8f5; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: var(--ink); background: #fff; }
+  main { padding: 16px; display: grid; gap: 14px; }
+  h1 { font-size: 17px; margin: 0; }
+  .k { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--green-ink); font-weight: 600; }
+  .mail { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: var(--bg); }
+  .mail b { display: block; overflow-wrap: anywhere; }
+  .mail span { color: var(--muted); font-size: 13px; }
+  button { appearance: none; border: 0; border-radius: 12px; padding: 13px 14px; font: inherit; font-weight: 600; color: #fff; background: var(--green); cursor: pointer; width: 100%; }
+  button:focus-visible { outline: 3px solid #b9dc8c; outline-offset: 2px; }
+  button[disabled] { opacity: .5; cursor: default; }
+  p { margin: 0; color: var(--muted); font-size: 13px; }
+  .warn { color: #9a3b1b; }
+</style>
+</head>
+<body>
+<main>
+  <div><div class="k">A.I.R · Price Checker</div><h1>Vérifier le prix de cette offre</h1></div>
+  <div class="mail" id="mail"><b>Lecture du mail…</b></div>
+  <button id="go" disabled>Ouvrir dans AIR Docs</button>
+  <p id="hint">AIR Docs s’ouvre dans votre navigateur, connecté à votre compte Claude A.I.R : il lit ce mail, en extrait les véhicules et compare les prix au marché.</p>
+</main>
+<script>
+(function () {
+  'use strict';
+  var mailBox = document.getElementById('mail'), go = document.getElementById('go'), hint = document.getElementById('hint');
+  var params = new URLSearchParams(location.search);
+  var artifact = (params.get('a') || '').trim();
+  var info = null;
+
+  function show(subject, from, date) {
+    mailBox.textContent = '';
+    var b = document.createElement('b'); b.textContent = subject || '(sans objet)';
+    var s = document.createElement('span'); s.textContent = [from, date ? new Date(date).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' }) : ''].filter(Boolean).join(' · ');
+    mailBox.appendChild(b); mailBox.appendChild(s);
+  }
+  function readItem() {
+    var it = Office.context.mailbox && Office.context.mailbox.item;
+    if (!it) { info = null; mailBox.innerHTML = '<b>Ouvrez un mail pour vérifier son prix.</b>'; go.disabled = true; return; }
+    var from = it.from || it.sender || {};
+    var d = it.dateTimeCreated instanceof Date ? it.dateTimeCreated.toISOString() : '';
+    info = { s: it.subject || '', f: from.emailAddress || '', n: from.displayName || '', d: d };
+    show(info.s, info.n || info.f, info.d);
+    go.disabled = !/^[A-Za-z0-9_-]{6,64}$/.test(artifact);
+    if (go.disabled) { hint.className = 'warn'; hint.textContent = 'Le complément est mal installé : l’adresse d’AIR Docs manque dans le manifeste.'; }
+  }
+  function link() {
+    var p = new URLSearchParams({ s: info.s.slice(0, 300), f: info.f.slice(0, 200), d: info.d });
+    return 'https://claude.ai/artifact/' + encodeURIComponent(artifact) + '#outlook?' + p.toString();
+  }
+  go.addEventListener('click', function () {
+    if (!info) return;
+    var url = link();
+    try {
+      if (Office.context.ui && Office.context.ui.openBrowserWindow) Office.context.ui.openBrowserWindow(url);
+      else window.open(url, '_blank', 'noopener');
+    } catch (e) { window.open(url, '_blank', 'noopener'); }
+    // filet de sécurité : l'objet dans le presse-papiers, à coller dans la recherche du Price Checker
+    try { navigator.clipboard && navigator.clipboard.writeText(info.s).catch(function () { }); } catch (e) { }
+    hint.className = '';
+    hint.textContent = 'AIR Docs s’ouvre. Si la vérification ne démarre pas toute seule : Prix › Vérifier un prix, puis collez l’objet du mail (déjà copié) dans la recherche.';
+  });
+  Office.onReady(function () {
+    readItem();
+    try { Office.context.mailbox.addHandlerAsync(Office.EventType.ItemChanged, readItem); } catch (e) { }
+  });
+})();
+</script>
+</body>
+</html>
