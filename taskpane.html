@@ -23,6 +23,8 @@
   button[disabled] { opacity: .5; cursor: default; }
   p { margin: 0; color: var(--muted); font-size: 13px; }
   .warn { color: #9a3b1b; }
+  .step { color: var(--ink); background: #eef6e4; border: 1px solid #cfe5b3; border-radius: 12px; padding: 12px; font-size: 14px; }
+  .step b { color: var(--green-ink); }
 </style>
 </head>
 <body>
@@ -30,7 +32,7 @@
   <div><div class="k">A.I.R · Price Checker</div><h1>Vérifier le prix de cette offre</h1></div>
   <div class="mail" id="mail"><b>Lecture du mail…</b></div>
   <button id="go" disabled>Ouvrir dans AIR Docs</button>
-  <p id="hint">AIR Docs s’ouvre dans votre navigateur, connecté à votre compte Claude A.I.R : il lit ce mail, en extrait les véhicules et compare les prix au marché.</p>
+  <p id="hint">AIR Docs s’ouvre dans votre navigateur. Il suffit ensuite d’un ⌘V sur la page pour lancer la vérification de ce mail.</p>
 </main>
 <script>
 (function () {
@@ -57,20 +59,27 @@
     if (go.disabled) { hint.className = 'warn'; hint.textContent = 'Le complément est mal installé : l’adresse d’AIR Docs manque dans le manifeste.'; }
   }
   function link() {
-    var p = new URLSearchParams({ s: info.s.slice(0, 300), f: info.f.slice(0, 200), d: info.d });
-    return 'https://claude.ai/artifact/' + encodeURIComponent(artifact) + '#outlook?' + p.toString();
+    var p = new URLSearchParams({ outlook: '1', s: info.s.slice(0, 300), f: info.f.slice(0, 200), d: info.d });
+    return 'https://claude.ai/artifact/' + encodeURIComponent(artifact) + '?' + p.toString() + '#outlook?' + p.toString();
+  }
+  // code collé dans AIR Docs (⌘V) : claude.ai ne transmet pas les paramètres du lien à la page
+  function token() { return 'AIRPRIX:' + encodeURIComponent(JSON.stringify({ s: info.s.slice(0, 300), f: info.f.slice(0, 200), d: info.d })); }
+  function copy(text) {
+    var done = false;
+    try { var t = document.createElement('textarea'); t.value = text; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); done = document.execCommand('copy'); document.body.removeChild(t); } catch (e) { }
+    try { if (navigator.clipboard) navigator.clipboard.writeText(text).catch(function () { }); } catch (e) { }
+    return done;
   }
   go.addEventListener('click', function () {
     if (!info) return;
     var url = link();
+    copy(token());
     try {
       if (Office.context.ui && Office.context.ui.openBrowserWindow) Office.context.ui.openBrowserWindow(url);
       else window.open(url, '_blank', 'noopener');
     } catch (e) { window.open(url, '_blank', 'noopener'); }
-    // filet de sécurité : l'objet dans le presse-papiers, à coller dans la recherche du Price Checker
-    try { navigator.clipboard && navigator.clipboard.writeText(info.s).catch(function () { }); } catch (e) { }
-    hint.className = '';
-    hint.textContent = 'AIR Docs s’ouvre. Si la vérification ne démarre pas toute seule : Prix › Vérifier un prix, puis collez l’objet du mail (déjà copié) dans la recherche.';
+    hint.className = 'step';
+    hint.innerHTML = '<b>Dans AIR Docs, cliquez n’importe où sur la page puis faites ⌘V</b> (Ctrl+V sur PC) : la vérification de ce mail démarre toute seule.';
   });
   Office.onReady(function () {
     readItem();
