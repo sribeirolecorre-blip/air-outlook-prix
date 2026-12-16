@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Vérifier le prix</title>
 <!-- Page du complément Outlook A.I.R : elle ne contient aucune donnée.
-     Elle lit l'objet, l'expéditeur et la date du mail ouvert, puis ouvre AIR Docs (claude.ai) sur ce mail.
+     Elle pose la catégorie « AIR Prix » sur le mail ouvert, puis ouvre AIR Docs (claude.ai).
+     AIR Docs retrouve le mail grâce à cette catégorie, la retire et lance le Price Checker dessus.
      L'adresse d'AIR Docs n'est pas écrite ici : elle vient du manifeste installé dans Outlook (paramètre ?a=). -->
 <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
 <style>
@@ -32,7 +33,7 @@
   <div><div class="k">A.I.R · Price Checker</div><h1>Vérifier le prix de cette offre</h1></div>
   <div class="mail" id="mail"><b>Lecture du mail…</b></div>
   <button id="go" disabled>Ouvrir dans AIR Docs</button>
-  <p id="hint">AIR Docs s’ouvre dans votre navigateur. Il suffit ensuite d’un ⌘V sur la page pour lancer la vérification de ce mail.</p>
+  <p id="hint">AIR Docs s’ouvre dans votre navigateur, directement sur le Price Checker de ce mail.</p>
 </main>
 <script>
 (function () {
@@ -58,32 +59,49 @@
     go.disabled = !/^[A-Za-z0-9_-]{6,64}$/.test(artifact);
     if (go.disabled) { hint.className = 'warn'; hint.textContent = 'Le complément est mal installé : l’adresse d’AIR Docs manque dans le manifeste.'; }
   }
+  var TAG = 'AIR Prix';
   function link() {
     var p = new URLSearchParams({ outlook: '1', s: info.s.slice(0, 300), f: info.f.slice(0, 200), d: info.d });
-    return 'https://claude.ai/artifact/' + encodeURIComponent(artifact) + '?' + p.toString() + '#outlook?' + p.toString();
+    return 'https://claude.ai/artifact/' + encodeURIComponent(artifact) + '?' + p.toString();
   }
-  // code collé dans AIR Docs (⌘V) : claude.ai ne transmet pas les paramètres du lien à la page
-  function token() { return 'AIRPRIX:' + encodeURIComponent(JSON.stringify({ s: info.s.slice(0, 300), f: info.f.slice(0, 200), d: info.d })); }
-  function copy(text) {
-    var done = false;
-    try { var t = document.createElement('textarea'); t.value = text; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); done = document.execCommand('copy'); document.body.removeChild(t); } catch (e) { }
-    try { if (navigator.clipboard) navigator.clipboard.writeText(text).catch(function () { }); } catch (e) { }
-    return done;
+  // Marque le mail avec la catégorie « AIR Prix » (créée dans la liste des catégories si besoin)
+  function tag(done) {
+    var it = Office.context.mailbox.item;
+    if (!it || !it.categories || !it.categories.addAsync) return done('old');
+    it.categories.addAsync([TAG], function (r) {
+      if (r.status === Office.AsyncResultStatus.Succeeded) return done(null);
+      var mc = Office.context.mailbox.masterCategories;
+      if (!mc || !mc.addAsync) return done('master');
+      mc.addAsync([{ displayName: TAG, color: Office.MailboxEnums.CategoryColor.Preset1 }], function () {
+        it.categories.addAsync([TAG], function (r2) { done(r2.status === Office.AsyncResultStatus.Succeeded ? null : 'master'); });
+      });
+    });
   }
-  go.addEventListener('click', function () {
-    if (!info) return;
+  function openAir() {
     var url = link();
-    copy(token());
     try {
       if (Office.context.ui && Office.context.ui.openBrowserWindow) Office.context.ui.openBrowserWindow(url);
       else window.open(url, '_blank', 'noopener');
     } catch (e) { window.open(url, '_blank', 'noopener'); }
-    hint.className = 'step';
-    hint.innerHTML = '<b>Dans AIR Docs, cliquez n’importe où sur la page puis faites ⌘V</b> (Ctrl+V sur PC) : la vérification de ce mail démarre toute seule.';
-  });
+  }
+  function run(auto) {
+    if (!info || go.disabled) return;
+    go.disabled = true; hint.className = ''; hint.textContent = 'Préparation…';
+    tag(function (err) {
+      go.disabled = false;
+      if (err === 'master') { hint.className = 'warn'; hint.textContent = 'Créez une fois la catégorie « AIR Prix » dans Outlook (Catégoriser › Nouvelle catégorie), puis recliquez.'; return; }
+      if (err === 'old') { hint.className = 'warn'; hint.textContent = 'Cette version d’Outlook est trop ancienne pour ce bouton. Utilisez Outlook sur le web ou le nouvel Outlook.'; return; }
+      openAir();
+      go.textContent = 'Rouvrir AIR Docs';
+      hint.className = 'step';
+      hint.innerHTML = '<b>AIR Docs s’ouvre sur ce mail.</b> Le Price Checker démarre tout seul.' + (auto ? ' Si rien ne s’ouvre, cliquez sur le bouton.' : '');
+    });
+  }
+  go.addEventListener('click', function () { run(false); });
   Office.onReady(function () {
     readItem();
-    try { Office.context.mailbox.addHandlerAsync(Office.EventType.ItemChanged, readItem); } catch (e) { }
+    run(true); // un seul clic dans Outlook : le panneau s'ouvre et lance aussitôt la vérification
+    try { Office.context.mailbox.addHandlerAsync(Office.EventType.ItemChanged, function () { readItem(); go.textContent = 'Ouvrir dans AIR Docs'; hint.className = ''; hint.textContent = 'Cliquez pour vérifier le prix de ce mail.'; }); } catch (e) { }
   });
 })();
 </script>
